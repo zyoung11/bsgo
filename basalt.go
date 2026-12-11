@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 )
@@ -32,14 +33,34 @@ func basaltURL(path string) string {
 	return serverOrigin() + path
 }
 
+// basaltRequest builds one request to the server, carrying the api key when there is one. Every
+// endpoint but /health and the page itself checks it, so an unkeyed request answers 401.
+func basaltRequest(method, url string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequest(method, url, body)
+	if err != nil {
+		return nil, err
+	}
+	if apiKey != "" {
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	return req, nil
+}
+
 // listModels reads the configured models and their load state.
 func listModels() ([]modelRow, error) {
-	resp, err := basaltClient().Get(basaltURL("/v1/models"))
+	req, err := basaltRequest(http.MethodGet, basaltURL("/v1/models"), nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := basaltClient().Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("the server wants an api key bsgo does not have")
+	}
 	var list modelList
 	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
 		return nil, fmt.Errorf("decode /v1/models: %w", err)
@@ -63,16 +84,22 @@ func modelControl(path, name string) error {
 		return fmt.Errorf("encode: %w", err)
 	}
 
-	resp, err := basaltClient().Post(basaltURL(path), "application/json", bytes.NewReader(body))
+	req, err := basaltRequest(http.MethodPost, basaltURL(path), bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	resp, err := basaltClient().Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusConflict {
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return fmt.Errorf("the server wants an api key bsgo does not have")
+	case resp.StatusCode == http.StatusConflict:
 		return fmt.Errorf("the server is busy")
-	}
-	if resp.StatusCode >= 400 {
+	case resp.StatusCode >= 400:
 		return fmt.Errorf("%s answered %d", path, resp.StatusCode)
 	}
 	return nil

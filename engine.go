@@ -131,6 +131,9 @@ func (p *engineProcess) start() error {
 		"--config", paths.ServerCfg,
 		"--python", paths.Python,
 	}
+	if apiKeyPath != "" {
+		args = append(args, "--api-key-file", apiKeyPath)
+	}
 	cmd := exec.Command(paths.Engine, args...)
 	cmd.Dir = paths.Root
 	cmd.Stdout = &priorityWriter{primary: os.Stdout, secondary: serverLog}

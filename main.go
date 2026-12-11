@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,6 +38,7 @@ const (
 // dropping this program into a basalt install needs no configuration at all.
 type Config struct {
 	BasaltDir        string `json:"basaltDir"`
+	ApiKeyFile       string `json:"apiKeyFile"`
 	AutoStartEnabled bool   `json:"autoStartEnabled"`
 }
 
@@ -63,6 +65,9 @@ var (
 
 	serverHost string
 	serverPort int
+
+	apiKey     string
+	apiKeyPath string
 
 	modelsMu   sync.RWMutex
 	loaded     string
@@ -97,6 +102,7 @@ func main() {
 	if err := resolvePaths(); err != nil {
 		fatalExit("Config", "%v", err)
 	}
+	readApiKey()
 
 	regEnabled, _ := isAutoStartEnabled()
 	if regEnabled != config.AutoStartEnabled {
@@ -295,6 +301,35 @@ func readServerAddress() error {
 		log.Printf("[!] basalt listens on %s without an api-key: every device on the network can use it", serverHost)
 	}
 	return nil
+}
+
+// readApiKey picks the key basalt and bsgo share. An explicit ApiKeyFile must exist; without one
+// the default is api_key inside the basalt folder, and a missing default simply means no key. The
+// key is the first line trimmed, which is what basalt's api_key_of does with what api_key_from_file
+// reads.
+func readApiKey() {
+	path := config.ApiKeyFile
+	explicit := path != ""
+	if !explicit {
+		path = filepath.Join(paths.Root, "api_key")
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if explicit {
+			log.Printf("[!] no api key file at %s", path)
+		}
+		return
+	}
+
+	line, _, _ := strings.Cut(string(data), "\n")
+	apiKey = strings.TrimSpace(line)
+	if apiKey == "" {
+		log.Printf("[!] %s holds no key in its first line", path)
+		return
+	}
+	apiKeyPath = path
+	log.Printf("[i] api key from %s", path)
 }
 
 // serverOrigin is the address a client on this PC reaches basalt at: a wildcard bind address

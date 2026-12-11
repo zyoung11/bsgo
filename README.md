@@ -13,6 +13,7 @@ It starts `basalt serve`, reads the loaded model, and loads or unloads that mode
 - `basalt serve` runs the Python server as a child, which starts `basalt --serve` on the first request
 - bsgo reads `server.host` and `server.port` from `basalt_config.json` to build the URL it polls
 - bsgo puts `basalt.exe` in a job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so ending bsgo ends the whole chain
+- when an api key file exists bsgo passes `--api-key-file` to basalt and sends `Authorization: Bearer` on its own requests
 - bsgo reads `GET /v1/models` every second and takes the row whose `status.value` is `loaded`
 - bsgo captures the child's stdout and stderr into a 256 KiB ring buffer and serves the tail on a port the operating system hands out free
 - bsgo listens on one port only, that log page; every other port belongs to basalt
@@ -79,9 +80,16 @@ bsgo reads the second one and never writes to it
 | Field | Function |
 |---|---|
 | `basaltDir` | basalt folder, forward slashes, empty means the folder holding `bsgo.exe` |
+| `apiKeyFile` | api key file, empty means `api_key` inside the basalt folder |
 | `autoStartEnabled` | state of the Startup folder shortcut |
 
 bsgo writes this file on the first run and never overwrites an existing one
+
+The key is the first line of that file, trimmed, which is what basalt's `api_key_of` does with what `api_key_from_file` reads
+
+A missing default means no key and stays quiet; a missing path you set warns
+
+bsgo passes basalt `--api-key-file` only when it read a key, because basalt refuses an empty first line and exits
 
 The Startup shortcut is the truth about autostart: at every start bsgo compares it with this field and takes the shortcut's answer
 
@@ -129,6 +137,7 @@ Edit this file, then click Refresh in the tray to restart basalt on the new sett
 | Setting | Where |
 |---|---|
 | where basalt lives | `config.json`, key `basaltDir` |
+| api key file | `config.json`, key `apiKeyFile` |
 | start with Windows | `config.json`, key `autoStartEnabled` |
 | model file, context, KV precision | `basalt_config.json`, key `models[]` |
 | listen address and port | `basalt_config.json`, keys `server.host` and `server.port` |
@@ -139,6 +148,8 @@ Edit this file, then click Refresh in the tray to restart basalt on the new sett
 ### basalt folder
 
 It must hold `bin\basalt.exe`, `basalt_config.json` and a `.venv` with the 9 packages from `requirements.txt` installed
+
+An api key file goes beside them as `api_key`, one line, the key alone
 
 basalt's server needs Python 3.12 or newer
 
@@ -153,7 +164,8 @@ A client on another PC points at that machine's address, for example `http://192
 ## Limitations
 
 - Windows only, every file carries `//go:build windows`
-- bsgo sends no api-key, so bind `127.0.0.1` in `basalt_config.json` unless the host is firewalled
+- basalt takes the key on the command line only, so bsgo passes `--api-key-file` and `basalt_config.json` stays key-free
+- `/health` and the page need no key, every other endpoint does, so a key bsgo lacks turns the tray idle
 - basalt's server is Python, so the basalt folder needs an interpreter and the 9 packages in `requirements.txt`
 - `idle-sleep` and `model-cache-mib` are Linux-only in basalt, Windows falls back to `idle-unload`
 - Two instances need two `port` values in `basalt_config.json`, the log page port picks itself

@@ -11,6 +11,7 @@ bsgo 是 Windows 系统托盘里管理本地 [basalt](https://github.com/jesdga9
 - `basalt serve` 把 Python 服务器当子进程起，Python 服务器在第一个请求到达时才起 `basalt --serve`
 - bsgo 从 `basalt_config.json` 读 `server.host` 和 `server.port`，用它拼出要轮询的地址
 - bsgo 把 `basalt.exe` 放进一个带 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 的 Job Object，所以 bsgo 结束就带走整条链
+- 密钥文件存在时，bsgo 给 basalt 传 `--api-key-file`，自己的请求带 `Authorization: Bearer`
 - bsgo 每秒读一次 `GET /v1/models`，取 `status.value` 为 `loaded` 的那一行
 - bsgo 把子进程的 stdout 和 stderr 收进一个 256 KiB 的环形缓冲，尾部挂在一个操作系统白送的端口上
 - bsgo 只监听一个端口，就是那个日志页，其余端口都归 basalt
@@ -77,9 +78,16 @@ bsgo 读第二个文件，从不写它
 | 字段 | 作用 |
 |---|---|
 | `basaltDir` | basalt 文件夹，用正斜杠，留空表示 `bsgo.exe` 所在的文件夹 |
+| `apiKeyFile` | 密钥文件，留空表示 basalt 文件夹里的 `api_key` |
 | `autoStartEnabled` | 启动文件夹快捷方式的状态 |
 
 bsgo 首次运行写出这个文件，之后永不覆盖已存在的
+
+密钥就是那个文件的第一行，去掉两端空白，basalt 的 `api_key_of` 对 `api_key_from_file` 读到的东西做的就是这个
+
+默认的密钥文件不存在就是不设密钥，不报错；你指定的路径不存在会告警
+
+bsgo 只在读到密钥时才传 `--api-key-file`，因为 basalt 遇到空的第一行会报错退出
 
 开机自启的真实状态在启动文件夹的快捷方式里：每次启动 bsgo 都拿它和这个字段比，以快捷方式为准
 
@@ -127,6 +135,7 @@ bsgo 只读 `server.host` 和 `server.port`，两个都用来拼轮询地址
 | 设置 | 位置 |
 |---|---|
 | basalt 在哪 | `config.json`，键 `basaltDir` |
+| 密钥文件 | `config.json`，键 `apiKeyFile` |
 | 随 Windows 启动 | `config.json`，键 `autoStartEnabled` |
 | 模型文件、上下文、KV 精度 | `basalt_config.json`，键 `models[]` |
 | 监听地址与端口 | `basalt_config.json`，键 `server.host` 和 `server.port` |
@@ -137,6 +146,8 @@ bsgo 只读 `server.host` 和 `server.port`，两个都用来拼轮询地址
 ### basalt 文件夹
 
 里面必须有 `bin\basalt.exe`、`basalt_config.json`，以及装好 `requirements.txt` 里 9 个包的 `.venv`
+
+密钥文件放在它们旁边，叫 `api_key`，一行，只写密钥
 
 basalt 的服务器要 Python 3.12 或更新
 
@@ -151,7 +162,8 @@ uv pip install -r requirements.txt
 ## 限制
 
 - 只支持 Windows，每个文件都带 `//go:build windows`
-- bsgo 不发送 api-key，所以除非主机有防火墙，`basalt_config.json` 里绑 `127.0.0.1`
+- basalt 的密钥只能走命令行，所以 bsgo 传 `--api-key-file`，`basalt_config.json` 里不放密钥
+- `/health` 和网页不要密钥，其余端点都要，所以 bsgo 缺密钥时托盘会没反应
 - basalt 的服务器是 Python，所以 basalt 文件夹要一个解释器和 `requirements.txt` 里的 9 个包
 - `idle-sleep` 和 `model-cache-mib` 在 basalt 里只支持 Linux，Windows 退回 `idle-unload`
 - 跑两个实例要两个不同的 `port`，日志页端口自己挑
