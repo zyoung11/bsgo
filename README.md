@@ -29,6 +29,10 @@ It starts `basalt serve`, reads the loaded model, and loads or unloads that mode
 - Runs without a console window
 - Shows a message box with the log tail when basalt does not answer `/health` within 120 seconds
 
+## Download
+
+An x64 `bsgo.exe` is attached to each [release](https://github.com/zyoung11/bsgo/releases)
+
 ## Build
 
 Dependencies: a Go toolchain that satisfies `go.mod`, and `rsrc` to regenerate the file icon

@@ -27,6 +27,10 @@ bsgo 是 Windows 系统托盘里管理本地 [basalt](https://github.com/jesdga9
 - 运行时没有控制台窗口
 - basalt 在 120 秒内没答 `/health` 就弹消息框，附上日志尾部
 
+## 下载
+
+每个 [release](https://github.com/zyoung11/bsgo/releases) 附带 x64 的 `bsgo.exe`
+
 ## 构建
 
 依赖：满足 `go.mod` 的 Go 工具链，重新生成文件图标要 `rsrc`
